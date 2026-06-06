@@ -27,6 +27,7 @@ from homeassistant.components.sensor import (
     DOMAIN as SENSOR,
 )
 from homeassistant.components.climate import DOMAIN as CLIMATE
+from homeassistant.components.alarm_control_panel import DOMAIN as ALARM_CONTROL_PANEL
 
 from OWNd.connection import OWNSession, OWNEventSession, OWNCommandSession, OWNGateway
 from OWNd.message import (
@@ -44,6 +45,8 @@ from OWNd.message import (
     OWNGatewayEvent,
     OWNGatewayCommand,
     OWNCommand,
+    OWNEvent,
+    OWNAlarmEvent,
 )
 
 from .const import (
@@ -130,6 +133,28 @@ class MyHOMEGatewayHandler:
     async def test(self) -> Dict:
         return await OWNSession(gateway=self.gateway, logger=LOGGER).test_connection()
 
+    def _route_alarm_event(self, message: OWNAlarmEvent) -> None:
+        """Route alarm event to appropriate alarm entities.
+
+        Args:
+            message: OWNAlarmEvent to route
+        """
+        if (
+            ALARM_CONTROL_PANEL not in self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS]
+            or not self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS][ALARM_CONTROL_PANEL]
+        ):
+            return
+
+        # Route to all alarm entities for this gateway
+        for _alarm_id in self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS][ALARM_CONTROL_PANEL]:
+            if (
+                CONF_ENTITIES in self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS][ALARM_CONTROL_PANEL][_alarm_id]
+                and ALARM_CONTROL_PANEL in self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS][ALARM_CONTROL_PANEL][_alarm_id][CONF_ENTITIES]
+            ):
+                _alarm_entity = self.hass.data[DOMAIN][self.mac][CONF_PLATFORMS][ALARM_CONTROL_PANEL][_alarm_id][CONF_ENTITIES][ALARM_CONTROL_PANEL]
+                if isinstance(_alarm_entity, MyHOMEEntity):
+                    _alarm_entity.handle_event(message)
+
     async def listening_loop(self):
         self._terminate_listener = False
 
@@ -151,7 +176,17 @@ class MyHOMEGatewayHandler:
                 else:
                     self.hass.bus.async_fire("myhome_message_event", {"gateway": str(self.gateway.host), "message": str(message)})
 
-            if not isinstance(message, OWNMessage):
+            # Handle alarm events (WHO=5)
+            if isinstance(message, OWNAlarmEvent):
+                self._route_alarm_event(message)
+            elif not isinstance(message, OWNMessage):
+                # Try to parse as alarm message if it's a string starting with *5*
+                if isinstance(message, str) and message.startswith("*5*"):
+                    parsed_message = OWNEvent.parse(message)
+                    if isinstance(parsed_message, OWNAlarmEvent):
+                        self._route_alarm_event(parsed_message)
+                        continue
+
                 LOGGER.warning(
                     "%s Data received is not a message: `%s`",
                     self.log_id,

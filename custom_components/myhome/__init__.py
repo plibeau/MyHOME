@@ -28,7 +28,7 @@ from .validate import config_schema, format_mac
 from .gateway import MyHOMEGatewayHandler
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = ["light", "switch", "cover", "climate", "binary_sensor", "sensor"]
+PLATFORMS = ["light", "switch", "cover", "climate", "binary_sensor", "sensor", "alarm_control_panel"]
 
 
 async def async_setup(hass, config):
