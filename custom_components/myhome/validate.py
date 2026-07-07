@@ -10,6 +10,7 @@ from voluptuous import (
     Any,
     All,
     In,
+    Range,
     Invalid,
 )
 from homeassistant.helpers.device_registry import format_mac as ha_format_mac
@@ -48,6 +49,7 @@ from .const import (
     CONF_DEVICE_CLASS,
     CONF_DIMMABLE,
     CONF_ADVANCED_SHUTTER,
+    CONF_TRAVEL_TIME,
     CONF_INVERTED,
     CONF_HEATING_SUPPORT,
     CONF_COOLING_SUPPORT,
@@ -341,6 +343,7 @@ cover_schema = MyHomeDeviceSchema(
             Required(CONF_NAME): str,
             Optional(CONF_ENTITY_NAME): str,
             Optional(CONF_ADVANCED_SHUTTER, default=False): Boolean(),
+            Optional(CONF_TRAVEL_TIME, default=0): All(Coerce(float), Range(min=0)),
             Optional(CONF_MANUFACTURER, default="BTicino S.p.A."): str,
             Optional(CONF_DEVICE_MODEL): Coerce(str),
         }
