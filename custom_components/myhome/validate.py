@@ -10,6 +10,7 @@ from voluptuous import (
     Any,
     All,
     In,
+    Range,
     Invalid,
 )
 from homeassistant.helpers.device_registry import format_mac as ha_format_mac
@@ -29,6 +30,7 @@ from homeassistant.components.sensor import (
     DOMAIN as SENSOR,
 )
 from homeassistant.components.climate import DOMAIN as CLIMATE
+from homeassistant.components.alarm_control_panel import DOMAIN as ALARM_CONTROL_PANEL
 from homeassistant.const import CONF_NAME, CONF_MAC
 
 from .const import (
@@ -47,6 +49,8 @@ from .const import (
     CONF_DEVICE_CLASS,
     CONF_DIMMABLE,
     CONF_ADVANCED_SHUTTER,
+    CONF_TRAVEL_TIME,
+    CONF_MOMENTARY,
     CONF_INVERTED,
     CONF_HEATING_SUPPORT,
     CONF_COOLING_SUPPORT,
@@ -147,10 +151,14 @@ class SpecialWhere(object):
         self.msg = msg
 
     def __call__(self, v):
-        if type(v) == str and v.isdigit():
-            return v
-        else:
-            raise Invalid(f"Invalid WHERE {v}, it must be a string of digits.")
+        if type(v) == str:
+            # Accept plain digits (e.g., "1" for control panel)
+            if v.isdigit():
+                return v
+            # Accept group notation with # (e.g., "#1" for zones)
+            elif v.startswith("#") and v[1:].isdigit():
+                return v
+        raise Invalid(f"Invalid WHERE {v}, it must be a string of digits or #N for zones.")
 
     def __repr__(self):
         return "Where(%s, msg=%r)" % ("String", self.msg)
@@ -319,6 +327,7 @@ switch_schema = MyHomeDeviceSchema(
                     SwitchDeviceClass.SWITCH,
                 ]
             ),
+            Optional(CONF_MOMENTARY, default=0): All(Coerce(float), Range(min=0)),
             Optional(CONF_MANUFACTURER, default="BTicino S.p.A."): str,
             Optional(CONF_DEVICE_MODEL): Coerce(str),
         }
@@ -336,6 +345,7 @@ cover_schema = MyHomeDeviceSchema(
             Required(CONF_NAME): str,
             Optional(CONF_ENTITY_NAME): str,
             Optional(CONF_ADVANCED_SHUTTER, default=False): Boolean(),
+            Optional(CONF_TRAVEL_TIME, default=0): All(Coerce(float), Range(min=0)),
             Optional(CONF_MANUFACTURER, default="BTicino S.p.A."): str,
             Optional(CONF_DEVICE_MODEL): Coerce(str),
         }
@@ -421,6 +431,19 @@ climate_schema = MyHomeDeviceSchema(
     }
 )
 
+alarm_control_panel_schema = MyHomeDeviceSchema(
+    {
+        Required(str): {
+            Optional(CONF_WHO, default="5"): "5",
+            Optional(CONF_WHERE, default="1"): All(Coerce(str), SpecialWhere()),
+            Required(CONF_NAME): str,
+            Optional(CONF_ENTITY_NAME): str,
+            Optional(CONF_MANUFACTURER, default="BTicino S.p.A."): str,
+            Optional(CONF_DEVICE_MODEL): Coerce(str),
+        }
+    }
+)
+
 gateway_schema = Schema(
     {
         Required(CONF_MAC): MacAddress(),
@@ -430,6 +453,7 @@ gateway_schema = Schema(
         Optional(BINARY_SENSOR): binary_sensor_schema,
         Optional(SENSOR): sensor_schema,
         Optional(CLIMATE): climate_schema,
+        Optional(ALARM_CONTROL_PANEL): alarm_control_panel_schema,
     }
 )
 

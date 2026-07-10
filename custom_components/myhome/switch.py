@@ -1,4 +1,6 @@
 """Support for MyHome switches (light modules used for controlled outlets, relays)."""
+import asyncio
+
 from homeassistant.components.switch import (
     DOMAIN as PLATFORM,
     SwitchDeviceClass,
@@ -26,6 +28,7 @@ from .const import (
     CONF_MANUFACTURER,
     CONF_DEVICE_MODEL,
     CONF_DEVICE_CLASS,
+    CONF_MOMENTARY,
     DOMAIN,
     LOGGER,
 )
@@ -52,6 +55,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             name=_configured_switches[_switch][CONF_NAME],
             entity_name=_configured_switches[_switch][CONF_ENTITY_NAME],
             device_class=_configured_switches[_switch][CONF_DEVICE_CLASS],
+            momentary=_configured_switches[_switch].get(CONF_MOMENTARY, 0),
             manufacturer=_configured_switches[_switch][CONF_MANUFACTURER],
             model=_configured_switches[_switch][CONF_DEVICE_MODEL],
             gateway=hass.data[DOMAIN][config_entry.data[CONF_MAC]][CONF_ENTITY],
@@ -84,6 +88,7 @@ class MyHOMESwitch(MyHOMEEntity, SwitchEntity):
         where: str,
         interface: str,
         device_class: str,
+        momentary: float,
         manufacturer: str,
         model: str,
         gateway: MyHOMEGatewayHandler,
@@ -120,6 +125,12 @@ class MyHOMESwitch(MyHOMEEntity, SwitchEntity):
         if self._off_icon is not None:
             self._attr_icon = self._off_icon
 
+        # Momentary (pulse) mode: a turn-on sends ON, waits, then sends OFF.
+        # Used for pulse-driven loads with no bus feedback (e.g. a garage door).
+        self._momentary = float(momentary) if momentary else 0.0
+        if self._momentary:
+            self._attr_assumed_state = True
+
         self._attr_is_on = None
 
     async def async_update(self):
@@ -132,6 +143,14 @@ class MyHOMESwitch(MyHOMEEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs):  # pylint: disable=unused-argument
         """Turn the device on."""
         await self._gateway_handler.send(OWNLightingCommand.switch_on(self._full_where))
+        if self._momentary:
+            # Pulse: reflect ON, wait, then send OFF and reflect OFF.
+            self._attr_is_on = True
+            self.async_write_ha_state()
+            await asyncio.sleep(self._momentary)
+            await self._gateway_handler.send(OWNLightingCommand.switch_off(self._full_where))
+            self._attr_is_on = False
+            self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):  # pylint: disable=unused-argument
         """Turn the device off."""
