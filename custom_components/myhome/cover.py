@@ -19,6 +19,7 @@ from homeassistant.helpers.event import (
     async_call_later,
     async_track_time_interval,
 )
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from OWNd.message import (
     OWNAutomationEvent,
@@ -83,7 +84,7 @@ async def async_unload_entry(hass, config_entry):  # pylint: disable=unused-argu
         del hass.data[DOMAIN][config_entry.data[CONF_MAC]][CONF_PLATFORMS][PLATFORM][_cover]
 
 
-class MyHOMECover(MyHOMEEntity, CoverEntity):
+class MyHOMECover(MyHOMEEntity, RestoreEntity, CoverEntity):
     device_class = CoverDeviceClass.SHUTTER
 
     def __init__(
@@ -155,10 +156,26 @@ class MyHOMECover(MyHOMEEntity, CoverEntity):
         self._unsub_tick = None
         self._unsub_stop = None
 
+    async def async_added_to_hass(self):
+        """Register with the gateway and restore the last known position."""
+        await super().async_added_to_hass()
+        if self._time_based:
+            last = await self.async_get_last_state()
+            if last is not None and last.state not in (None, "unknown", "unavailable"):
+                pos = last.attributes.get("current_position")
+                if pos is not None:
+                    self._position = float(pos)
+                    self._attr_current_cover_position = int(pos)
+                    self._attr_is_closed = int(pos) == 0
+                    self._attr_is_opening = False
+                    self._attr_is_closing = False
+                    self.async_write_ha_state()
+
     async def async_will_remove_from_hass(self):
         """Cancel any running timers when the entity is removed."""
         self._stop_tick()
         self._cancel_stop()
+        await super().async_will_remove_from_hass()
 
     # -- time-based helpers ------------------------------------------------
 
