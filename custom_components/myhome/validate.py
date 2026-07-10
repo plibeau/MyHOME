@@ -50,6 +50,7 @@ from .const import (
     CONF_DIMMABLE,
     CONF_ADVANCED_SHUTTER,
     CONF_TRAVEL_TIME,
+    CONF_MOMENTARY,
     CONF_INVERTED,
     CONF_HEATING_SUPPORT,
     CONF_COOLING_SUPPORT,
@@ -326,6 +327,7 @@ switch_schema = MyHomeDeviceSchema(
                     SwitchDeviceClass.SWITCH,
                 ]
             ),
+            Optional(CONF_MOMENTARY, default=0): All(Coerce(float), Range(min=0)),
             Optional(CONF_MANUFACTURER, default="BTicino S.p.A."): str,
             Optional(CONF_DEVICE_MODEL): Coerce(str),
         }
