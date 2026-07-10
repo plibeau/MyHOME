@@ -195,6 +195,13 @@ class MyHOMELight(MyHOMEEntity, LightEntity):
             await self._gateway_handler.send(OWNLightingCommand.switch_on(self._full_where))
             if ColorMode.BRIGHTNESS in self._attr_supported_color_modes:
                 await self.async_update()
+            else:
+                # Some actuators never broadcast their state on the bus; reflect
+                # the command optimistically (bus feedback still corrects it).
+                self._attr_is_on = True
+                if self._off_icon is not None and self._on_icon is not None:
+                    self._attr_icon = self._on_icon
+                self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs):
         """Turn the device off."""
@@ -208,7 +215,13 @@ class MyHOMELight(MyHOMEEntity, LightEntity):
             elif kwargs[ATTR_FLASH] == FLASH_LONG:
                 return await self._gateway_handler.send(OWNLightingCommand.flash(self._full_where, 1.5))
 
-        return await self._gateway_handler.send(OWNLightingCommand.switch_off(self._full_where))
+        await self._gateway_handler.send(OWNLightingCommand.switch_off(self._full_where))
+        # Some actuators never broadcast their state on the bus; reflect the
+        # command optimistically (bus feedback still corrects it).
+        self._attr_is_on = False
+        if self._off_icon is not None and self._on_icon is not None:
+            self._attr_icon = self._off_icon
+        self.async_write_ha_state()
 
     def handle_event(self, message: OWNLightingEvent):
         """Handle an event message."""
