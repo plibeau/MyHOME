@@ -77,3 +77,30 @@ my_gateway:
       class: outlet
       momentary: 1.5       # pulse length in seconds (omit or 0 = normal switch)
 ```
+
+### Alarm control panel (WHO=5)
+
+Exposes a BTicino/Legrand burglar-alarm central unit as an
+`alarm_control_panel` entity, with real-time monitoring driven by the bus:
+
+- State: `disarmed`, `arming`, `armed_away` / `armed_home` / `armed_night`,
+  `pending`, `disarming`, `triggered`.
+- Two attributes list the live zones: `engaged_zones` (armed / active) and
+  `alarm_zones` (in intrusion or tamper alarm).
+- Arm (away / home / night), disarm and a panic `trigger` are exposed; no
+  code is required.
+
+```yaml
+my_gateway:
+  mac: "00:03:50:AA:BB:CC"
+  alarm_control_panel:
+    house_alarm:
+      name: House alarm
+      # where: "0"         # optional: central unit (default) or a specific zone
+```
+
+> **Note:** real-time monitoring works on all systems, but **arming /
+> disarming from Home Assistant depends on the panel model and gateway** —
+> some units (e.g. the BTicino 3486) refuse the WHO=5 activation command over
+> the bus. On those, arming must be done from a keypad/badge, or through a
+> hardware relay wired to the panel's "arming switch" input.
